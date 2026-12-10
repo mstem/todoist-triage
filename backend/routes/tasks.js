@@ -64,8 +64,12 @@ router.get('/review-queue', async (req, res) => {
           projectId: t.project_id,
           projectName: project?.name ?? null,
           parentProjectName: parent?.name ?? null,
+          priority: t.priority,
         };
-      });
+      })
+      // p1 first, then p2, p3, p4. The API stores p1 as 4 and p4 as 1. The sort
+      // is stable, so tasks keep Todoist's order within each priority.
+      .sort((a, b) => (b.priority ?? 1) - (a.priority ?? 1));
 
     res.json({ queue });
   } catch (err) {
