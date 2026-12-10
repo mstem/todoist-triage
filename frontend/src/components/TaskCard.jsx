@@ -171,6 +171,24 @@ export default function TaskCard({ task, onComplete, onReschedule, allProjects =
     onReschedule(days);
   }
 
+  // Commit on the native change event, which Chrome fires when the picker
+  // closes. React's onChange listens to input events, and Chrome fires those
+  // on every month-arrow click while the picker stays open.
+  const pickDueDateRef = useRef(pickDueDate);
+  pickDueDateRef.current = pickDueDate;
+  const dueInputShown = Boolean(dueLabel && onReschedule);
+  useEffect(() => {
+    const el = dueInputRef.current;
+    if (!el) return;
+    function onChange() {
+      // Escape restores the original date before closing; that isn't a pick.
+      if (el.value === el.defaultValue) return;
+      pickDueDateRef.current(el.value);
+    }
+    el.addEventListener('change', onChange);
+    return () => el.removeEventListener('change', onChange);
+  }, [dueInputShown, task.id]);
+
   async function handleMove(target) {
     setMoveStatus({ type: 'saving', msg: `Moving to ${target.name}…` });
     try {
@@ -323,7 +341,6 @@ export default function TaskCard({ task, onComplete, onReschedule, allProjects =
                   aria-hidden="true"
                   defaultValue={(task.due.date || '').slice(0, 10)}
                   onPointerDown={e => e.stopPropagation()}
-                  onChange={e => pickDueDate(e.target.value)}
                 />
               </>
             ) : (
