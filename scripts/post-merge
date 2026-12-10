@@ -1,0 +1,26 @@
+#!/bin/bash
+# Git post-merge hook. Install with:
+#   ln -sf ../../scripts/post-merge .git/hooks/post-merge
+# After a pull, installs changed dependencies, rebuilds public/ when the
+# frontend changed, and restarts the launchd server when the backend changed.
+set -uo pipefail
+export PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+
+repo="$(git rev-parse --show-toplevel)"
+changed="$(git diff --name-only ORIG_HEAD HEAD 2>/dev/null || true)"
+[ -n "$changed" ] || exit 0
+
+"$repo/scripts/sync-deps.sh" "$repo/backend" "$repo/frontend"
+
+if grep -q '^frontend/' <<<"$changed"; then
+  echo "post-merge: frontend changed, rebuilding public/" >&2
+  (cd "$repo/frontend" && npm run build >&2) \
+    || echo "post-merge: frontend build failed" >&2
+fi
+
+if grep -q '^backend/' <<<"$changed"; then
+  echo "post-merge: backend changed, restarting the server" >&2
+  launchctl kickstart -k "gui/$(id -u)/com.mattstempeck.todoist-triage" \
+    || echo "post-merge: restart failed" >&2
+fi
+exit 0

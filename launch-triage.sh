@@ -35,5 +35,12 @@ if [ -z "$TOKEN" ]; then
 fi
 
 export TODOIST_API_TOKEN="$TOKEN"
+
+# Install backend dependencies if package-lock.json changed since the last
+# install. A failed install (offline, registry down) still starts the server
+# on the old packages.
+"$REPO_DIR/scripts/sync-deps.sh" "$BACKEND_DIR" \
+  || echo "launch-triage: dependency sync failed; starting anyway" >&2
+
 cd "$BACKEND_DIR" || exit 1
 exec "$NODE_BIN" server.js
