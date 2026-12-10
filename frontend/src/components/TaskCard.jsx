@@ -79,7 +79,7 @@ function safeHref(url) {
   }
 }
 
-export default function TaskCard({ task, onComplete, onReschedule, allProjects = [] }) {
+export default function TaskCard({ task, onComplete, onReschedule, onAssignDaniel, allProjects = [] }) {
   // Parse the title's markdown links once — the URLs are intrinsic to the task
   // and don't change as the user edits the clean title text.
   const parsed = useRef(parseLinks(task.content)).current;
@@ -363,45 +363,61 @@ export default function TaskCard({ task, onComplete, onReschedule, allProjects =
         {/* No +1/+2/Next week on a recurring task: it has a single date field that the
             next occurrence is computed from, so pushing it out moves the whole series
             rather than this one. Complete, skip or delete still work. */}
-        {onReschedule && !task.due?.is_recurring && (
+        {((onReschedule && !task.due?.is_recurring) || onAssignDaniel) && (
           <div
             className="swipe-card__footer-row swipe-card__footer-row--dates"
             role="group"
-            aria-label="Reschedule task"
+            aria-label="Reschedule or assign task"
           >
-            <button
-              type="button"
-              className="reschedule-btn"
-              title="Reschedule to tomorrow"
-              aria-label="Reschedule to tomorrow"
-              onPointerDown={e => e.stopPropagation()}
-              onClick={() => onReschedule(1)}
-            >
-              +1
-            </button>
-            <button
-              type="button"
-              className="reschedule-btn"
-              title="Reschedule to two days from now"
-              aria-label="Reschedule to two days from now"
-              onPointerDown={e => e.stopPropagation()}
-              onClick={() => onReschedule(2)}
-            >
-              +2
-            </button>
-            <button
-              type="button"
-              className="reschedule-btn"
-              title="Reschedule to next Monday"
-              aria-label="Reschedule to next Monday"
-              onPointerDown={e => e.stopPropagation()}
-              onClick={() => {
-                const days = ((8 - new Date().getDay()) % 7) || 7;
-                onReschedule(days);
-              }}
-            >
-              Next week
-            </button>
+            {onReschedule && !task.due?.is_recurring && (
+              <>
+                <button
+                  type="button"
+                  className="reschedule-btn"
+                  title="Reschedule to tomorrow"
+                  aria-label="Reschedule to tomorrow"
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={() => onReschedule(1)}
+                >
+                  +1
+                </button>
+                <button
+                  type="button"
+                  className="reschedule-btn"
+                  title="Reschedule to two days from now"
+                  aria-label="Reschedule to two days from now"
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={() => onReschedule(2)}
+                >
+                  +2
+                </button>
+                <button
+                  type="button"
+                  className="reschedule-btn"
+                  title="Reschedule to next Monday"
+                  aria-label="Reschedule to next Monday"
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={() => {
+                    const days = ((8 - new Date().getDay()) % 7) || 7;
+                    onReschedule(days);
+                  }}
+                >
+                  Next week
+                </button>
+              </>
+            )}
+            {onAssignDaniel && (
+              <button
+                type="button"
+                className="reschedule-btn"
+                title="Assign to Daniel"
+                aria-label="Assign to Daniel"
+                onPointerDown={e => e.stopPropagation()}
+                onClick={onAssignDaniel}
+              >
+                Daniel
+              </button>
+            )}
           </div>
         )}
       </div>

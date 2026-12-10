@@ -51,6 +51,9 @@ export const restoreTask = (id, labels) =>
 export const rescheduleTask = (id, days, due) =>
   request(`/tasks/${id}/reschedule`, { method: 'POST', body: JSON.stringify({ days, due }) });
 
+export const assignTask = (id, uid) =>
+  request(`/tasks/${id}/assign`, { method: 'POST', body: JSON.stringify({ uid }) });
+
 export const aiProject = payload =>
   request('/ai/project', { method: 'POST', body: JSON.stringify(payload) });
 

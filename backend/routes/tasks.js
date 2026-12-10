@@ -2,7 +2,8 @@ import express from 'express';
 import {
   getTasksDueToday,
   getProjects,
-  getCollaborators,
+  getCollaboratorsWithProjects,
+  assignTask,
   applyLabelAndClearDue,
   clearDueDate,
   deleteTask,
@@ -25,12 +26,15 @@ const router = express.Router();
 // collaborator changes their display name.
 const EXCLUDED_ASSIGNEE_EMAILS = ['dmackisack@pm.me'];
 
+// The card's Daniel chip assigns a task to this collaborator.
+const DANIEL_EMAIL = 'dmackisack@pm.me';
+
 router.get('/review-queue', async (req, res) => {
   try {
-    const [tasks, projects, collaborators] = await Promise.all([
+    const [tasks, projects, { collaborators, projectsByUser }] = await Promise.all([
       getTasksDueToday(),
       getProjects(),
-      getCollaborators(),
+      getCollaboratorsWithProjects(),
     ]);
     const byId = new Map(projects.map(p => [p.id, p]));
 
@@ -41,6 +45,11 @@ router.get('/review-queue', async (req, res) => {
         .filter(c => EXCLUDED_ASSIGNEE_EMAILS.includes((c.email ?? '').trim().toLowerCase()))
         .map(c => c.id)
     );
+
+    const daniel = collaborators.find(
+      c => (c.email ?? '').trim().toLowerCase() === DANIEL_EMAIL
+    );
+    const danielProjects = (daniel && projectsByUser.get(daniel.id)) || new Set();
 
     // Skip tasks the user already swiped "Keep" on today, so reloading the
     // deck later the same day doesn't re-ask about them.
@@ -65,13 +74,15 @@ router.get('/review-queue', async (req, res) => {
           projectName: project?.name ?? null,
           parentProjectName: parent?.name ?? null,
           priority: t.priority,
+          responsibleUid: t.responsible_uid ?? null,
+          canAssignDaniel: danielProjects.has(t.project_id),
         };
       })
       // p1 first, then p2, p3, p4. The API stores p1 as 4 and p4 as 1. The sort
       // is stable, so tasks keep Todoist's order within each priority.
       .sort((a, b) => (b.priority ?? 1) - (a.priority ?? 1));
 
-    res.json({ queue });
+    res.json({ queue, daniel: daniel ? { id: daniel.id } : null });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -217,6 +228,21 @@ router.post('/:id/reschedule', async (req, res) => {
     }
     const result = await rescheduleTask(req.params.id, days, due);
     res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Assign a task to a collaborator; uid null removes the assignee (Back uses
+// that to restore an unassigned task).
+router.post('/:id/assign', async (req, res) => {
+  try {
+    const { uid } = req.body;
+    if (uid !== null && (typeof uid !== 'string' || !uid)) {
+      return res.status(400).json({ error: 'uid must be a user id or null' });
+    }
+    await assignTask(req.params.id, uid);
+    res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getTaskQueue, getProjectList, taskAction, rescheduleTask } from '../api.js';
+import { getTaskQueue, getProjectList, taskAction, rescheduleTask, assignTask } from '../api.js';
 import SwipeDeck from '../components/SwipeDeck.jsx';
 import TaskCard from '../components/TaskCard.jsx';
 
@@ -39,15 +39,22 @@ const ACTIONS = {
     run: (item, extra) => rescheduleTask(item.id, extra.days, item.due),
     undo: item => rescheduleTask(item.id, 0, item.due),
   },
+  // Not a swipe direction — triggered by the card's Daniel chip. Assigned
+  // tasks leave the deck; Back restores the previous assignee.
+  assign: {
+    label: 'Assign',
+    run: (item, extra) => assignTask(item.id, extra.uid),
+    undo: item => assignTask(item.id, item.responsibleUid),
+  },
 };
 
 export default function TaskReview() {
-  const [status, setStatus] = useState({ loading: true, items: null, projects: [], error: null });
+  const [status, setStatus] = useState({ loading: true, items: null, projects: [], daniel: null, error: null });
 
   useEffect(() => {
     Promise.all([getTaskQueue(), getProjectList()])
       .then(([q, l]) =>
-        setStatus({ loading: false, items: q.queue, projects: l.projects, error: null })
+        setStatus({ loading: false, items: q.queue, projects: l.projects, daniel: q.daniel, error: null })
       )
       .catch(err => setStatus({ loading: false, items: null, projects: [], error: err.message }));
   }, []);
@@ -76,6 +83,11 @@ export default function TaskReview() {
               task={task}
               onComplete={helpers?.onComplete}
               onReschedule={helpers?.onReschedule}
+              onAssignDaniel={
+                helpers && status.daniel && task.canAssignDaniel
+                  ? () => helpers.onAssign(status.daniel.id)
+                  : undefined
+              }
               allProjects={status.projects}
             />
           )}

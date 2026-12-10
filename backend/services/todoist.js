@@ -179,6 +179,27 @@ export async function getCollaborators() {
   return data.collaborators ?? [];
 }
 
+// Collaborators plus which projects each one is active on. Todoist only lets a
+// task be assigned to someone who collaborates on the task's project.
+export async function getCollaboratorsWithProjects() {
+  const res = await fetchWithRetry(`${BASE}/sync`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ sync_token: '*', resource_types: JSON.stringify(['collaborators']) }),
+  });
+  if (!res.ok) {
+    throw new Error(`Todoist getCollaboratorsWithProjects failed: ${res.status} ${await res.text()}`);
+  }
+  const data = await res.json();
+  const projectsByUser = new Map();
+  for (const s of data.collaborator_states ?? []) {
+    if (s.is_deleted || s.state !== 'active') continue;
+    if (!projectsByUser.has(s.user_id)) projectsByUser.set(s.user_id, new Set());
+    projectsByUser.get(s.user_id).add(s.project_id);
+  }
+  return { collaborators: data.collaborators ?? [], projectsByUser };
+}
+
 export async function createProject(name) {
   const res = await fetchWithRetry(`${BASE}/projects`, {
     method: 'POST',
@@ -281,6 +302,11 @@ export async function restoreBacklogTask(task) {
 
 export async function clearDueDate(id) {
   return syncCommand('item_update', { id, due: null });
+}
+
+// uid null removes the assignee.
+export async function assignTask(id, uid) {
+  return syncCommand('item_update', { id, responsible_uid: uid });
 }
 
 export async function updateTask(id, { content, description }) {

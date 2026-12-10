@@ -138,6 +138,7 @@ export default function SwipeDeck({
               ? renderCard(item, {
                   onComplete: () => handleSwipe('complete'),
                   onReschedule: days => handleSwipe('reschedule', { days }),
+                  onAssign: uid => handleSwipe('assign', { uid }),
                 })
               : null}
           </SwipeCard>
