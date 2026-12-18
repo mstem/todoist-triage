@@ -12,6 +12,7 @@ export default function ParentPicker({
   onSelect,
   label = 'Move under another project…',
   excludeDescendants = true,
+  disabled = false,
 }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -72,6 +73,7 @@ export default function ParentPicker({
         value={query}
         placeholder={label}
         aria-label={label}
+        disabled={disabled}
         onChange={e => {
           setQuery(e.target.value);
           setOpen(true);

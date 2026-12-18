@@ -1070,6 +1070,31 @@ button {
   color: var(--ink-muted);
 }
 
+.backlog-row__edit {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  max-width: 24rem;
+}
+
+.backlog-row__edit .parent-picker {
+  flex: 1;
+  min-width: 0;
+}
+
+.backlog-row__edit .parent-picker__input {
+  padding: 0.3125rem 0.625rem;
+  font-size: 0.8125rem;
+}
+
+/* The deck opens the list upward from the card's foot; a row near the top of the
+   backlog would push it off the screen, so here it drops down. */
+.backlog-row__edit .parent-picker__list {
+  top: calc(100% + 4px);
+  bottom: auto;
+}
+
 .backlog-row__actions {
   position: relative;
   display: flex;
@@ -1104,6 +1129,11 @@ button {
 .row-btn--danger:hover:not(:disabled) {
   color: var(--danger);
   border-color: var(--danger);
+}
+
+.row-btn--toggle[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .row-btn:disabled {
