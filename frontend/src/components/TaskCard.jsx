@@ -360,16 +360,15 @@ export default function TaskCard({ task, onComplete, onReschedule, onAssignDanie
             }
           />
         </div>
-        {/* No +1/+2/Next week on a recurring task: it has a single date field that the
-            next occurrence is computed from, so pushing it out moves the whole series
-            rather than this one. Complete, skip or delete still work. */}
-        {((onReschedule && !task.due?.is_recurring) || onAssignDaniel) && (
+        {/* On a recurring task the next occurrence is computed from its single date
+            field, so pushing it out also shifts the series that follows. */}
+        {(onReschedule || onAssignDaniel) && (
           <div
             className="swipe-card__footer-row swipe-card__footer-row--dates"
             role="group"
             aria-label="Reschedule or assign task"
           >
-            {onReschedule && !task.due?.is_recurring && (
+            {onReschedule && (
               <>
                 <button
                   type="button"
