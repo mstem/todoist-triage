@@ -11,6 +11,7 @@ import {
   closeTask,
   reopenTask,
   moveTaskToProject,
+  getTask,
   rescheduleTask,
   getBacklogTasks,
   restoreBacklogTask,
@@ -94,8 +95,17 @@ router.get('/review-queue', async (req, res) => {
 // dying on the today list longest at the top, and `stalled` marks what crossed the limit.
 router.get('/backlog', async (req, res) => {
   try {
-    const [tasks, projects] = await Promise.all([getBacklogTasks(), getProjects()]);
+    // A failed collaborator lookup only hides the Daniel button; the backlog still loads.
+    const [tasks, projects, { collaborators, projectsByUser }] = await Promise.all([
+      getBacklogTasks(),
+      getProjects(),
+      getCollaboratorsWithProjects().catch(() => ({ collaborators: [], projectsByUser: new Map() })),
+    ]);
     const byId = new Map(projects.map(p => [p.id, p]));
+    const daniel = collaborators.find(
+      c => (c.email ?? '').trim().toLowerCase() === DANIEL_EMAIL
+    );
+    const danielProjects = (daniel && projectsByUser.get(daniel.id)) || new Set();
 
     const items = tasks
       .filter(t => !t.checked)
@@ -113,11 +123,18 @@ router.get('/backlog', async (req, res) => {
           projectId: t.project_id,
           projectName: project?.name ?? null,
           parentProjectName: parent?.name ?? null,
+          responsibleUid: t.responsible_uid ?? null,
         };
       })
       .sort((a, b) => b.postponedCount - a.postponedCount);
 
-    res.json({ items, rolloverLimit: ROLLOVER_LIMIT });
+    // The row's Daniel button needs his shared projects, not a per-task flag, so it
+    // can show or hide itself after a move to another project.
+    res.json({
+      items,
+      rolloverLimit: ROLLOVER_LIMIT,
+      daniel: daniel ? { id: daniel.id, projectIds: [...danielProjects] } : null,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -216,7 +233,16 @@ router.post('/:id/move', async (req, res) => {
       return res.status(400).json({ error: 'projectId is required' });
     }
     await moveTaskToProject(req.params.id, projectId);
-    res.json({ ok: true });
+    // A move into a project the assignee doesn't share can drop the assignee, so read
+    // it back for the backlog's Daniel button. The move already succeeded, so a failed
+    // read leaves responsibleUid out of the reply rather than failing the request.
+    let responsibleUid;
+    try {
+      responsibleUid = (await getTask(req.params.id)).responsible_uid ?? null;
+    } catch {
+      responsibleUid = undefined;
+    }
+    res.json({ ok: true, responsibleUid });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

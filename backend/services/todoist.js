@@ -343,6 +343,14 @@ export async function rescheduleTask(id, days, currentDue) {
   return { date };
 }
 
+export async function getTask(id) {
+  const res = await fetchWithRetry(`${BASE}/tasks/${id}`, { headers: authHeaders() });
+  if (!res.ok) {
+    throw new Error(`Todoist getTask(${id}) failed: ${res.status} ${await res.text()}`);
+  }
+  return res.json();
+}
+
 export async function deleteTask(id) {
   const res = await fetchWithRetry(`${BASE}/tasks/${id}`, {
     method: 'DELETE',

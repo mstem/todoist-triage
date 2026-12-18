@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getBacklog, taskAction, restoreTask } from '../api.js';
+import { getBacklog, getProjectList, taskAction, restoreTask, moveTask, assignTask } from '../api.js';
+import ParentPicker from '../components/ParentPicker.jsx';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -74,7 +75,25 @@ function DateButton({ disabled, onPick }) {
 
 // Delete is the one action here with no undo, so the button asks twice: the first
 // click arms it, a click anywhere else disarms it again.
-function BacklogRow({ item, limit, busy, armed, onArm, onRestore, onSchedule, onComplete, onDelete }) {
+function BacklogRow({
+  item,
+  limit,
+  busy,
+  armed,
+  projects,
+  daniel,
+  onArm,
+  onRestore,
+  onSchedule,
+  onComplete,
+  onDelete,
+  onMove,
+  onAssign,
+}) {
+  const danielShares = Boolean(daniel && daniel.projectIds.includes(item.projectId));
+  const assignedToDaniel = Boolean(daniel && item.responsibleUid === daniel.id);
+  // Still shown on a task assigned to Daniel outside his projects, so it can be unassigned.
+  const showDaniel = danielShares || assignedToDaniel;
   const added = formatAdded(item.addedAt);
   const title = item.stalled
     ? `Pushed forward ${item.postponedCount} times, past the limit of ${limit}`
@@ -90,6 +109,32 @@ function BacklogRow({ item, limit, busy, armed, onArm, onRestore, onSchedule, on
           {projectPath(item) || 'Inbox'}
           {added && <> &middot; added {added}</>}
         </p>
+        {(projects.length > 0 || showDaniel) && (
+          <div className="backlog-row__edit">
+            {projects.length > 0 && (
+              <ParentPicker
+                allProjects={projects}
+                currentId={item.projectId}
+                disabled={busy}
+                onSelect={onMove}
+                label="Move to another project…"
+                excludeDescendants={false}
+              />
+            )}
+            {showDaniel && (
+              <button
+                type="button"
+                className="row-btn row-btn--toggle"
+                aria-pressed={assignedToDaniel}
+                title={assignedToDaniel ? 'Unassign Daniel' : 'Assign to Daniel'}
+                disabled={busy}
+                onClick={() => onAssign(assignedToDaniel ? null : daniel.id)}
+              >
+                Daniel
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div className="backlog-row__actions">
         <button type="button" className="row-btn" disabled={busy} onClick={onRestore}>
@@ -113,7 +158,8 @@ function BacklogRow({ item, limit, busy, armed, onArm, onRestore, onSchedule, on
 }
 
 export default function Backlog() {
-  const [status, setStatus] = useState({ loading: true, items: null, limit: 21, error: null });
+  const [status, setStatus] = useState({ loading: true, items: null, limit: 21, daniel: null, error: null });
+  const [projects, setProjects] = useState([]);
   const [busyId, setBusyId] = useState(null);
   const [armedId, setArmedId] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -121,9 +167,19 @@ export default function Backlog() {
   useEffect(() => {
     getBacklog()
       .then(d =>
-        setStatus({ loading: false, items: d.items, limit: d.rolloverLimit ?? 21, error: null })
+        setStatus({
+          loading: false,
+          items: d.items,
+          limit: d.rolloverLimit ?? 21,
+          daniel: d.daniel,
+          error: null,
+        })
       )
-      .catch(err => setStatus({ loading: false, items: null, limit: 21, error: err.message }));
+      .catch(err => setStatus({ loading: false, items: null, limit: 21, daniel: null, error: err.message }));
+    // The move picker is optional: if the project list fails, rows simply go without it.
+    getProjectList()
+      .then(l => setProjects(l.projects))
+      .catch(() => {});
   }, []);
 
   const run = (item, fn) => async () => {
@@ -139,6 +195,30 @@ export default function Backlog() {
       setBusyId(null);
     }
   };
+
+  // Edits keep the row on the page and patch it in place with what changed.
+  const edit = (item, fn, patch) => async () => {
+    setBusyId(item.id);
+    setArmedId(null);
+    setActionError(null);
+    try {
+      const result = await fn();
+      const changes = typeof patch === 'function' ? patch(result) : patch;
+      setStatus(s => ({
+        ...s,
+        items: s.items.map(i => (i.id === item.id ? { ...i, ...changes } : i)),
+      }));
+    } catch (err) {
+      setActionError(`${item.content}: ${err.message}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  function parentName(target) {
+    const segs = target.path ? target.path.split(' / ') : [];
+    return segs.length ? segs[segs.length - 1] : null;
+  }
 
   const items = status.items;
   const stalled = items ? items.filter(i => i.stalled).length : 0;
@@ -185,6 +265,8 @@ export default function Backlog() {
               key={item.id}
               item={item}
               limit={status.limit}
+              projects={projects}
+              daniel={status.daniel}
               busy={busyId === item.id}
               armed={armedId === item.id}
               onArm={e => {
@@ -195,6 +277,17 @@ export default function Backlog() {
               onSchedule={date => run(item, () => restoreTask(item.id, item.labels, date))()}
               onComplete={run(item, () => taskAction(item.id, 'complete'))}
               onDelete={run(item, () => taskAction(item.id, 'delete'))}
+              onMove={target =>
+                edit(item, () => moveTask(item.id, target.id), result => ({
+                  projectId: target.id,
+                  projectName: target.name,
+                  parentProjectName: parentName(target),
+                  ...(result?.responsibleUid !== undefined && { responsibleUid: result.responsibleUid }),
+                }))()
+              }
+              onAssign={uid =>
+                edit(item, () => assignTask(item.id, uid), { responsibleUid: uid })()
+              }
             />
           ))}
         </ul>
