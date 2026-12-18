@@ -123,11 +123,16 @@ router.get('/backlog', async (req, res) => {
   }
 });
 
-// Put one back on today's list: drops the label and sets today's date.
+// Take one off the backlog: drops the label and sets today's date, or the date
+// given as YYYY-MM-DD.
 router.post('/:id/restore', async (req, res) => {
   try {
+    const { date } = req.body;
+    if (date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({ error: 'date must be YYYY-MM-DD' });
+    }
     const task = { id: req.params.id, labels: req.body.labels || [] };
-    const result = await restoreBacklogTask(task);
+    const result = await restoreBacklogTask(task, date);
     res.json({ ok: true, ...result });
   } catch (err) {
     res.status(500).json({ error: err.message });

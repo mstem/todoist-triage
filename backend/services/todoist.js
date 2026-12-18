@@ -289,9 +289,10 @@ export async function applyLabelAndClearDue(task, labelName) {
 // deck and give it today's date, so the next roll-forward treats it as a normal task
 // again. Its postponed_count is untouched, so a task that stalled its way here and is
 // pushed again lands back on the Backlog page.
-export async function restoreBacklogTask(task) {
+// Take a task off the backlog: drop the label and give it a due date, today unless
+// `date` (YYYY-MM-DD) names a later day.
+export async function restoreBacklogTask(task, date = formatLocalDate(new Date())) {
   const labels = (task.labels || []).filter(l => l !== BACKLOG_LABEL);
-  const date = formatLocalDate(new Date());
   await syncCommand('item_update', {
     id: task.id,
     labels,

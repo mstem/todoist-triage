@@ -45,8 +45,8 @@ export const updateTask = (id, body) =>
 export const moveTask = (id, projectId) =>
   request(`/tasks/${id}/move`, { method: 'POST', body: JSON.stringify({ projectId }) });
 
-export const restoreTask = (id, labels) =>
-  request(`/tasks/${id}/restore`, { method: 'POST', body: JSON.stringify({ labels }) });
+export const restoreTask = (id, labels, date) =>
+  request(`/tasks/${id}/restore`, { method: 'POST', body: JSON.stringify({ labels, date }) });
 
 export const rescheduleTask = (id, days, due) =>
   request(`/tasks/${id}/reschedule`, { method: 'POST', body: JSON.stringify({ days, due }) });
