@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getBacklog, taskAction, restoreTask } from '../api.js';
 
@@ -16,9 +16,65 @@ function projectPath(item) {
   return [item.parentProjectName, item.projectName].filter(Boolean).join(' · ');
 }
 
+function localDate(d) {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+// Same pattern as the triage card's due pill: a hidden native date input that the
+// button opens. It commits on the native change event, which Chrome fires when the
+// picker closes, not on every month-arrow click.
+function DateButton({ disabled, onPick }) {
+  const inputRef = useRef(null);
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const min = localDate(tomorrow);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    function onChange() {
+      // Escape restores the original value before closing; that isn't a pick.
+      if (!el.value || el.value === el.defaultValue) return;
+      const value = el.value;
+      el.value = '';
+      onPickRef.current(value);
+    }
+    el.addEventListener('change', onChange);
+    return () => el.removeEventListener('change', onChange);
+  }, []);
+
+  function open() {
+    const el = inputRef.current;
+    if (!el) return;
+    if (typeof el.showPicker === 'function') el.showPicker();
+    else el.click();
+  }
+
+  return (
+    <>
+      <button type="button" className="row-btn" disabled={disabled} onClick={open}>
+        Pick a date
+      </button>
+      <input
+        ref={inputRef}
+        type="date"
+        className="swipe-card__due-input"
+        min={min}
+        defaultValue=""
+        tabIndex={-1}
+        aria-hidden="true"
+      />
+    </>
+  );
+}
+
 // Delete is the one action here with no undo, so the button asks twice: the first
 // click arms it, a click anywhere else disarms it again.
-function BacklogRow({ item, limit, busy, armed, onArm, onRestore, onComplete, onDelete }) {
+function BacklogRow({ item, limit, busy, armed, onArm, onRestore, onSchedule, onComplete, onDelete }) {
   const added = formatAdded(item.addedAt);
   const title = item.stalled
     ? `Pushed forward ${item.postponedCount} times, past the limit of ${limit}`
@@ -39,6 +95,7 @@ function BacklogRow({ item, limit, busy, armed, onArm, onRestore, onComplete, on
         <button type="button" className="row-btn" disabled={busy} onClick={onRestore}>
           Back to today
         </button>
+        <DateButton disabled={busy} onPick={onSchedule} />
         <button type="button" className="row-btn row-btn--done" disabled={busy} onClick={onComplete}>
           Done
         </button>
@@ -135,6 +192,7 @@ export default function Backlog() {
                 setArmedId(item.id);
               }}
               onRestore={run(item, () => restoreTask(item.id, item.labels))}
+              onSchedule={date => run(item, () => restoreTask(item.id, item.labels, date))()}
               onComplete={run(item, () => taskAction(item.id, 'complete'))}
               onDelete={run(item, () => taskAction(item.id, 'delete'))}
             />
